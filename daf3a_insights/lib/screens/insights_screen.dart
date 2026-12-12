@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import '../services/analytics_calculator.dart';
 import '../theme/daf3a_theme.dart';
 import '../widgets/spending_pie_chart.dart';
+import '../widgets/top_contacts_list.dart';
+import '../widgets/weekly_bar_chart.dart';
 
 class InsightsScreen extends StatefulWidget {
   const InsightsScreen({super.key});
@@ -29,6 +31,72 @@ class _InsightsScreenState extends State<InsightsScreen> {
       totalAmount: 300.0,
       transactionCount: 1,
       percentage: 30.0,
+    ),
+  ];
+
+  final List<DailyActivity> _weeklyActivity = <DailyActivity>[
+    DailyActivity(
+      label: 'Sun',
+      date: DateTime(2026, 12, 6),
+      sentAmount: 0.0,
+      receivedAmount: 0.0,
+    ),
+    DailyActivity(
+      label: 'Mon',
+      date: DateTime(2026, 12, 7),
+      sentAmount: 250.0,
+      receivedAmount: 0.0,
+    ),
+    DailyActivity(
+      label: 'Tue',
+      date: DateTime(2026, 12, 8),
+      sentAmount: 0.0,
+      receivedAmount: 0.0,
+    ),
+    DailyActivity(
+      label: 'Wed',
+      date: DateTime(2026, 12, 9),
+      sentAmount: 300.0,
+      receivedAmount: 0.0,
+    ),
+    DailyActivity(
+      label: 'Thu',
+      date: DateTime(2026, 12, 10),
+      sentAmount: 0.0,
+      receivedAmount: 800.0,
+    ),
+    DailyActivity(
+      label: 'Fri',
+      date: DateTime(2026, 12, 11),
+      sentAmount: 450.0,
+      receivedAmount: 0.0,
+    ),
+    DailyActivity(
+      label: 'Sat',
+      date: DateTime(2026, 12, 12),
+      sentAmount: 0.0,
+      receivedAmount: 0.0,
+    ),
+  ];
+
+  final List<RecipientStat> _topContacts = const <RecipientStat>[
+    RecipientStat(
+      name: 'Shahd',
+      totalAmount: 800.0,
+      transactionCount: 1,
+      percentage: 44.4,
+    ),
+    RecipientStat(
+      name: 'Ahmed',
+      totalAmount: 700.0,
+      transactionCount: 2,
+      percentage: 38.9,
+    ),
+    RecipientStat(
+      name: 'Hisham',
+      totalAmount: 300.0,
+      transactionCount: 1,
+      percentage: 16.7,
     ),
   ];
 
@@ -122,6 +190,15 @@ class _InsightsScreenState extends State<InsightsScreen> {
 
             // Spending breakdown pie chart by recipient
             SpendingPieChart(recipients: _spendingByRecipient),
+            const SizedBox(height: 16.0),
+
+            // Weekly sent vs. received activity bar chart
+            WeeklyBarChart(weeklyActivity: _weeklyActivity),
+            const SizedBox(height: 16.0),
+
+            // Most frequent transfer contacts list
+            TopContactsList(contacts: _topContacts),
+            const SizedBox(height: 16.0),
           ],
         ),
       ),
