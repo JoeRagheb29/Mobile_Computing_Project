@@ -1,6 +1,8 @@
 package com.example.mobile_computing_project
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -27,7 +29,10 @@ import com.example.mobile_computing_project.DataBase.Daf3aDatabase
 import com.example.mobile_computing_project.DataBase.SessionManager
 import com.example.mobile_computing_project.ui.Daf3aBackground
 import com.example.mobile_computing_project.ui.Daf3aPrimary
+import com.example.mobile_computing_project.ui.Daf3aSecondary
 import com.example.mobile_computing_project.utils.SmsHelper
+import org.json.JSONArray
+import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -79,6 +84,9 @@ class HomeActivity : ComponentActivity() {
                         putExtra("EXTRA_USER_ID", currentUserId)
                     }
                     startActivity(intent)
+                },
+                onInsightsClick = {
+                    openFlutterInsights(username)
                 },
                 onVerifyPassword = { password, onResult ->
                     verifyPassword(password, onResult)
@@ -150,6 +158,55 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
+    // Serializes wallet summary & transactions and launches the standalone Flutter Insights app
+    private fun openFlutterInsights(fallbackUsername: String) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            val user = db.userDao().getById(currentUserId)
+            val transactions = db.transactionDao().getForUser(currentUserId)
+
+            val txArray = JSONArray()
+            val nameCache = mutableMapOf<Int, String>()
+            for (tx in transactions) {
+                val isSent = tx.senderId == currentUserId
+                val otherId = if (isSent) tx.receiverId else tx.senderId
+                val counterparty = nameCache.getOrPut(otherId) {
+                    db.userDao().getById(otherId)?.username ?: "User #$otherId"
+                }
+                txArray.put(
+                    JSONObject().apply {
+                        put("id", tx.transactionId)
+                        put("counterparty", counterparty)
+                        put("amount", tx.amount)
+                        put("type", if (isSent) "SENT" else "RECEIVED")
+                        put("timestamp", tx.timestamp)
+                    }
+                )
+            }
+
+            val payload = JSONObject().apply {
+                put("userId", currentUserId)
+                put("username", user?.username ?: fallbackUsername)
+                put("balance", user?.balance ?: balanceState.longValue)
+                put("transactions", txArray)
+            }.toString()
+
+            withContext(Dispatchers.Main) {
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("daf3a-flutter://insights")).apply {
+                    putExtra("INSIGHTS_PAYLOAD", payload)
+                }
+                try {
+                    startActivity(intent)
+                } catch (e: ActivityNotFoundException) {
+                    Toast.makeText(
+                        this@HomeActivity,
+                        "Please install the Daf3a Insights Flutter app first",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        }
+    }
+
     private fun startTransactionScanner(userId: Int) {
         scannerJob?.cancel()
         scannerJob = lifecycleScope.launch(Dispatchers.IO) {
@@ -200,6 +257,7 @@ fun HomeScreen(
     onSendMoneyClick: () -> Unit,
     onProfileClick: () -> Unit,
     onTransactionsClick: () -> Unit,
+    onInsightsClick: () -> Unit,
     onVerifyPassword: (String, (Boolean) -> Unit) -> Unit,
     onRecharge: (Long) -> Unit,
     onLogoutClick: () -> Unit
@@ -398,6 +456,19 @@ fun HomeScreen(
                 .height(50.dp)
         ) {
             Text("Transaction History", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Button(
+            onClick = onInsightsClick,
+            colors = ButtonDefaults.buttonColors(containerColor = Daf3aSecondary),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+        ) {
+            Text("Spending Insights", fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
 
         Spacer(modifier = Modifier.height(14.dp))
