@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import '../services/analytics_calculator.dart';
 import '../theme/daf3a_theme.dart';
+import '../widgets/spending_pie_chart.dart';
 
 class InsightsScreen extends StatefulWidget {
   const InsightsScreen({super.key});
@@ -15,6 +17,20 @@ class _InsightsScreenState extends State<InsightsScreen> {
   final double _availableBalance = 3450.0;
   final double _totalSent = 1000.0;
   final double _totalReceived = 800.0;
+  final List<RecipientStat> _spendingByRecipient = const <RecipientStat>[
+    RecipientStat(
+      name: 'Ahmed',
+      totalAmount: 700.0,
+      transactionCount: 2,
+      percentage: 70.0,
+    ),
+    RecipientStat(
+      name: 'Hisham',
+      totalAmount: 300.0,
+      transactionCount: 1,
+      percentage: 30.0,
+    ),
+  ];
 
   String _formatEgp(double amount) {
     final bool isWhole = amount == amount.truncateToDouble();
@@ -102,6 +118,10 @@ class _InsightsScreenState extends State<InsightsScreen> {
                 ),
               ],
             ),
+            const SizedBox(height: 20.0),
+
+            // Spending breakdown pie chart by recipient
+            SpendingPieChart(recipients: _spendingByRecipient),
           ],
         ),
       ),
