@@ -247,6 +247,14 @@ class SendMoneyActivity : ComponentActivity() {
         lifecycleScope.launch(Dispatchers.IO) {
             val userDao = db.userDao()
             userDao.updateBalance(sender.userId, sender.balance - amount)
+            db.transactionDao().insert(
+                TransactionEntity(
+                    senderId = sender.userId,
+                    receiverId = null,
+                    receiverPhone = phone,
+                    amount = amount
+                )
+            )
             val newBalance = sender.balance - amount
             val formattedDate = getCurrentFormattedDate()
             withContext(Dispatchers.Main) {

@@ -168,9 +168,19 @@ class HomeActivity : ComponentActivity() {
             val nameCache = mutableMapOf<Int, String>()
             for (tx in transactions) {
                 val isSent = tx.senderId == currentUserId
-                val otherId = if (isSent) tx.receiverId else tx.senderId
-                val counterparty = nameCache.getOrPut(otherId) {
-                    db.userDao().getById(otherId)?.username ?: "User #$otherId"
+                val counterparty = if (isSent) {
+                    val targetId = tx.receiverId
+                    if (targetId != null) {
+                        nameCache.getOrPut(targetId) {
+                            db.userDao().getById(targetId)?.username ?: "User #$targetId"
+                        }
+                    } else {
+                        "Wallet (${tx.receiverPhone ?: "External"})"
+                    }
+                } else {
+                    nameCache.getOrPut(tx.senderId) {
+                        db.userDao().getById(tx.senderId)?.username ?: "User #${tx.senderId}"
+                    }
                 }
                 txArray.put(
                     JSONObject().apply {

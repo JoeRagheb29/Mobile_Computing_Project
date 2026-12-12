@@ -97,7 +97,15 @@ fun TransactionHistoryScreen(
                             ) {
                                 Column {
                                     Text(
-                                        text = if (isSent) "Sent to User #${tx.receiverId}" else "Received from User #${tx.senderId}",
+                                        text = if (isSent) {
+                                            if (tx.receiverId != null) {
+                                                "Sent to User #${tx.receiverId}"
+                                            } else {
+                                                "Sent to Wallet (${tx.receiverPhone ?: "External"})"
+                                            }
+                                        } else {
+                                            "Received from User #${tx.senderId}"
+                                        },
                                         fontWeight = FontWeight.Bold,
                                         fontSize = 16.sp
                                     )

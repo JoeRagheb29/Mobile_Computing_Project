@@ -14,7 +14,8 @@ import androidx.room.PrimaryKey
 data class TransactionEntity(
     @PrimaryKey(autoGenerate = true) val transactionId: Int = 0,
     val senderId: Int,
-    val receiverId: Int,
+    val receiverId: Int? = null,
+    val receiverPhone: String? = null,
     val amount: Long,
     val timestamp: Long = System.currentTimeMillis()
 )

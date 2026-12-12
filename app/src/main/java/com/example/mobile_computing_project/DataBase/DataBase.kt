@@ -6,7 +6,7 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 import androidx.room.TypeConverters
 
-@Database(entities = [UserEntity::class, TransactionEntity::class, NotificationEntity::class], version = 2)
+@Database(entities = [UserEntity::class, TransactionEntity::class, NotificationEntity::class], version = 3)
 @TypeConverters(
     NotificationConverters::class
 )
