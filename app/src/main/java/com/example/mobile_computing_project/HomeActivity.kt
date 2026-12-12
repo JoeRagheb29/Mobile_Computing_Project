@@ -462,7 +462,7 @@ fun HomeScreen(
 
         Button(
             onClick = onInsightsClick,
-            colors = ButtonDefaults.buttonColors(containerColor = Daf3aSecondary),
+            colors = ButtonDefaults.buttonColors(containerColor = Daf3aPrimary),
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier
                 .fillMaxWidth()
