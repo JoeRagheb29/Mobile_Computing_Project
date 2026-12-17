@@ -46,11 +46,17 @@ fun SendMoneyScreen(
     modifier: Modifier = Modifier,
     pickedPhone: String = "",
     clearTrigger: Int = 0,
-    onBackClick: () -> Unit = {}
+    onBackClick: () -> Unit = {},
+    initialAmount: String = "",
+    initialMethod: String = "Daf3a"
 ) {
-    var phone by remember { mutableStateOf("") }
-    var amount by remember { mutableStateOf("") }
-    var method by remember { mutableStateOf("Daf3a") }
+    var phone by remember { mutableStateOf(pickedPhone) }
+    var amount by remember(initialAmount) { mutableStateOf(initialAmount) }
+    var method by remember(initialMethod) {
+        mutableStateOf(
+            if (initialMethod.equals("Wallet", ignoreCase = true)) "Wallet" else "Daf3a"
+        )
+    }
 
     // Fill the phone field when a contact is picked
     LaunchedEffect(pickedPhone) {

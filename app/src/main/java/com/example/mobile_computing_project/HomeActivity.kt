@@ -1,8 +1,6 @@
 package com.example.mobile_computing_project
 
-import android.content.ActivityNotFoundException
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -29,10 +27,8 @@ import com.example.mobile_computing_project.DataBase.Daf3aDatabase
 import com.example.mobile_computing_project.DataBase.SessionManager
 import com.example.mobile_computing_project.ui.Daf3aBackground
 import com.example.mobile_computing_project.ui.Daf3aPrimary
-import com.example.mobile_computing_project.ui.Daf3aSecondary
+import com.example.mobile_computing_project.utils.FlutterInsightsLauncher
 import com.example.mobile_computing_project.utils.SmsHelper
-import org.json.JSONArray
-import org.json.JSONObject
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -48,6 +44,8 @@ class HomeActivity : ComponentActivity() {
     private var balanceState = mutableLongStateOf(0L)
     private var userPhone = ""
     private var currentUserId = -1
+    private var rechargeTriggerState = mutableIntStateOf(0)
+    private var prefillRechargeAmountState = mutableStateOf("")
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,11 +56,14 @@ class HomeActivity : ComponentActivity() {
         val username = intent.getStringExtra("USERNAME") ?: sessionManager.getUsername()
         currentUserId = intent.getIntExtra("USER_ID", sessionManager.getUserId())
 
+        handleRechargeIntent(intent)
         fetchUserData(currentUserId)
         startTransactionScanner(currentUserId)
 
         setContent {
             val balance by balanceState
+            val rechargeTrigger by rechargeTriggerState
+            val prefillRechargeAmount by prefillRechargeAmountState
             HomeScreen(
                 username = username,
                 userId = currentUserId,
@@ -100,9 +101,17 @@ class HomeActivity : ComponentActivity() {
                     val intent = Intent(this, MainActivity::class.java)
                     startActivity(intent)
                     finish()
-                }
+                },
+                rechargeTrigger = rechargeTrigger,
+                prefillRechargeAmount = prefillRechargeAmount
             )
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleRechargeIntent(intent)
     }
 
     override fun onResume() {
@@ -158,63 +167,25 @@ class HomeActivity : ComponentActivity() {
         }
     }
 
-    // Serializes wallet summary & transactions and launches the standalone Flutter Insights app
-    private fun openFlutterInsights(fallbackUsername: String) {
-        lifecycleScope.launch(Dispatchers.IO) {
-            val user = db.userDao().getById(currentUserId)
-            val transactions = db.transactionDao().getForUser(currentUserId)
+    private fun handleRechargeIntent(incomingIntent: Intent?) {
+        if (incomingIntent == null) return
+        val shouldOpenRecharge = incomingIntent.getBooleanExtra(EXTRA_OPEN_RECHARGE, false)
+        val rawAmount = incomingIntent.getStringExtra(EXTRA_PREFILL_RECHARGE_AMOUNT)
+            ?: incomingIntent.getLongExtra(EXTRA_PREFILL_RECHARGE_AMOUNT, -1L)
+                .takeIf { it > 0L }
+                ?.toString()
+            ?: ""
 
-            val txArray = JSONArray()
-            val nameCache = mutableMapOf<Int, String>()
-            for (tx in transactions) {
-                val isSent = tx.senderId == currentUserId
-                val counterparty = if (isSent) {
-                    val targetId = tx.receiverId
-                    if (targetId != null) {
-                        nameCache.getOrPut(targetId) {
-                            db.userDao().getById(targetId)?.username ?: "User #$targetId"
-                        }
-                    } else {
-                        "Wallet (${tx.receiverPhone ?: "External"})"
-                    }
-                } else {
-                    nameCache.getOrPut(tx.senderId) {
-                        db.userDao().getById(tx.senderId)?.username ?: "User #${tx.senderId}"
-                    }
-                }
-                txArray.put(
-                    JSONObject().apply {
-                        put("id", tx.transactionId)
-                        put("counterparty", counterparty)
-                        put("amount", tx.amount)
-                        put("type", if (isSent) "SENT" else "RECEIVED")
-                        put("timestamp", tx.timestamp)
-                    }
-                )
-            }
-
-            val payload = JSONObject().apply {
-                put("userId", currentUserId)
-                put("username", user?.username ?: fallbackUsername)
-                put("balance", user?.balance ?: balanceState.longValue)
-                put("transactions", txArray)
-            }.toString()
-
-            withContext(Dispatchers.Main) {
-                val intent = Intent(Intent.ACTION_VIEW, Uri.parse("daf3a-flutter://insights")).apply {
-                    putExtra("INSIGHTS_PAYLOAD", payload)
-                }
-                try {
-                    startActivity(intent)
-                } catch (e: ActivityNotFoundException) {
-                    Toast.makeText(
-                        this@HomeActivity,
-                        "Please install the Daf3a Insights Flutter app first",
-                        Toast.LENGTH_LONG
-                    ).show()
-                }
-            }
+        if (shouldOpenRecharge || rawAmount.isNotEmpty()) {
+            prefillRechargeAmountState.value = rawAmount.trim()
+            rechargeTriggerState.intValue++
+            incomingIntent.removeExtra(EXTRA_OPEN_RECHARGE)
+            incomingIntent.removeExtra(EXTRA_PREFILL_RECHARGE_AMOUNT)
         }
+    }
+
+    private fun openFlutterInsights(fallbackUsername: String) {
+        FlutterInsightsLauncher.launch(this, currentUserId, fallbackUsername)
     }
 
     private fun startTransactionScanner(userId: Int) {
@@ -257,6 +228,11 @@ class HomeActivity : ComponentActivity() {
             }
         }
     }
+
+    companion object {
+        const val EXTRA_OPEN_RECHARGE = "EXTRA_OPEN_RECHARGE"
+        const val EXTRA_PREFILL_RECHARGE_AMOUNT = "EXTRA_PREFILL_RECHARGE_AMOUNT"
+    }
 }
 
 @Composable
@@ -270,7 +246,9 @@ fun HomeScreen(
     onInsightsClick: () -> Unit,
     onVerifyPassword: (String, (Boolean) -> Unit) -> Unit,
     onRecharge: (Long) -> Unit,
-    onLogoutClick: () -> Unit
+    onLogoutClick: () -> Unit,
+    rechargeTrigger: Int = 0,
+    prefillRechargeAmount: String = ""
 ) {
     // Recharge popup state: step 0 = ask for password, step 1 = ask for amount
     var showRechargeDialog by remember { mutableStateOf(false) }
@@ -278,6 +256,16 @@ fun HomeScreen(
     var passwordInput by remember { mutableStateOf("") }
     var amountInput by remember { mutableStateOf("") }
     var dialogError by remember { mutableStateOf("") }
+
+    LaunchedEffect(rechargeTrigger) {
+        if (rechargeTrigger > 0) {
+            rechargeStep = 0
+            passwordInput = ""
+            amountInput = prefillRechargeAmount
+            dialogError = ""
+            showRechargeDialog = true
+        }
+    }
 
     val closeDialog = {
         showRechargeDialog = false

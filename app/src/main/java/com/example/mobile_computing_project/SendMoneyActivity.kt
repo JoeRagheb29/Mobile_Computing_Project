@@ -60,18 +60,41 @@ class SendMoneyActivity : ComponentActivity() {
         // Get the logged in user id sent from the previous activity,
         // fall back to the saved session if it is missing
         val sessionManager = SessionManager(this)
-        userId = intent.getIntExtra("EXTRA_USER_ID", sessionManager.getUserId())
+        userId = intent.getIntExtra(EXTRA_USER_ID, sessionManager.getUserId())
         db = Daf3aDatabase.getInstance(this)
+
+        val rawRecipient = (intent.getStringExtra(EXTRA_PREFILL_PHONE)
+            ?: intent.getStringExtra(EXTRA_PREFILL_RECIPIENT)).orEmpty().trim()
+        val prefillAmount = intent.getStringExtra(EXTRA_PREFILL_AMOUNT)?.trim().orEmpty()
+        val prefillMethod = intent.getStringExtra(EXTRA_PREFILL_METHOD)?.trim().orEmpty().ifEmpty { "Daf3a" }
+
+        val isPhoneLike = rawRecipient.isNotEmpty() &&
+            rawRecipient.any { it.isDigit() } &&
+            rawRecipient.all { it.isDigit() || it in "+- ()" }
+        if (isPhoneLike) {
+            pickedPhone = normalizePhone(rawRecipient)
+        }
 
         // Load the sender balance in a different scope, update the UI on the main thread
         lifecycleScope.launch(Dispatchers.IO) {
-            val sender = db.userDao().getById(userId)
+            val userDao = db.userDao()
+            val sender = userDao.getById(userId)
+            val matchedReceiver = if (rawRecipient.isNotEmpty() && pickedPhone.isEmpty()) {
+                userDao.getByUsername(rawRecipient)
+                    ?: userDao.getByUsername(rawRecipient.lowercase())
+                    ?: userDao.getByUsername(rawRecipient.replaceFirstChar { it.uppercase() })
+            } else {
+                null
+            }
             withContext(Dispatchers.Main) {
                 if (sender == null) {
                     showMessage("User not found")
                     finish()
                 } else {
                     balance = sender.balance
+                    if (matchedReceiver != null) {
+                        pickedPhone = normalizePhone(matchedReceiver.phone)
+                    }
                 }
             }
         }
@@ -88,7 +111,9 @@ class SendMoneyActivity : ComponentActivity() {
                         modifier = Modifier.padding(innerPadding),
                         pickedPhone = pickedPhone,
                         clearTrigger = clearTrigger,
-                        onBackClick = { finish() }
+                        onBackClick = { finish() },
+                        initialAmount = prefillAmount,
+                        initialMethod = prefillMethod
                     )
                 }
             }
@@ -276,5 +301,13 @@ class SendMoneyActivity : ComponentActivity() {
     private fun getCurrentFormattedDate(): String {
         val formatter = SimpleDateFormat("dd MMM yyyy, hh:mm a", Locale.getDefault())
         return formatter.format(Date())
+    }
+
+    companion object {
+        const val EXTRA_USER_ID = "EXTRA_USER_ID"
+        const val EXTRA_PREFILL_PHONE = "EXTRA_PREFILL_PHONE"
+        const val EXTRA_PREFILL_RECIPIENT = "EXTRA_PREFILL_RECIPIENT"
+        const val EXTRA_PREFILL_AMOUNT = "EXTRA_PREFILL_AMOUNT"
+        const val EXTRA_PREFILL_METHOD = "EXTRA_PREFILL_METHOD"
     }
 }
