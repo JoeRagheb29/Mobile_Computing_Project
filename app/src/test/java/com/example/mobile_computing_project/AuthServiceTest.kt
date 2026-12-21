@@ -21,6 +21,7 @@ import org.mockito.MockitoAnnotations
 
 class AuthServiceTest {
 
+
     @Mock
     lateinit var mockUserDao: UserDao
 
