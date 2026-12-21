@@ -93,6 +93,13 @@ class HomeActivity : ComponentActivity() {
                 onInsightsClick = {
                     openFlutterInsights(username)
                 },
+                onAssistantClick = {
+                    val intent = Intent(this, AssistantActivity::class.java).apply {
+                        putExtra(AssistantActivity.EXTRA_USER_ID, currentUserId)
+                        putExtra(AssistantActivity.USERNAME, username)
+                    }
+                    startActivity(intent)
+                },
                 onVerifyPassword = { password, onResult ->
                     verifyPassword(password, onResult)
                 },
@@ -258,6 +265,7 @@ fun HomeScreen(
     onProfileClick: () -> Unit,
     onTransactionsClick: () -> Unit,
     onInsightsClick: () -> Unit,
+    onAssistantClick: () -> Unit,
     onVerifyPassword: (String, (Boolean) -> Unit) -> Unit,
     onRecharge: (Long) -> Unit,
     onLogoutClick: () -> Unit,
@@ -481,6 +489,19 @@ fun HomeScreen(
                 .height(50.dp)
         ) {
             Text("Spending Insights", fontSize = 16.sp, fontWeight = FontWeight.Bold)
+        }
+
+        Spacer(modifier = Modifier.height(14.dp))
+
+        Button(
+            onClick = onAssistantClick,
+            colors = ButtonDefaults.buttonColors(containerColor = Daf3aPrimary),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(50.dp)
+        ) {
+            Text("AI Assistant", fontSize = 16.sp, fontWeight = FontWeight.Bold)
         }
 
         Spacer(modifier = Modifier.height(14.dp))
