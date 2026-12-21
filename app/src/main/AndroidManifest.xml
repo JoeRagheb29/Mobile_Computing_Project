@@ -37,6 +37,12 @@
             android:exported="false" />
 
         <activity
+            android:name=".AssistantActivity"
+            android:exported="false"
+            android:theme="@style/Theme.Mobile_Computing_Project"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".HomeActivity"
             android:exported="false"
             android:label="@string/title_activity_home"
