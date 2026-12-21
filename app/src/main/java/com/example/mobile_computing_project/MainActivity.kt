@@ -10,7 +10,9 @@ import androidx.compose.runtime.*
 import androidx.lifecycle.lifecycleScope
 import com.example.mobile_computing_project.DataBase.Daf3aDatabase
 import com.example.mobile_computing_project.DataBase.SessionManager
-import com.example.mobile_computing_project.DataBase.UserEntity
+import com.example.mobile_computing_project.services.AuthResult
+import com.example.mobile_computing_project.services.AuthService
+import com.example.mobile_computing_project.services.RegistrationValidationResult
 import com.example.mobile_computing_project.ui.LoginScreen
 import com.example.mobile_computing_project.ui.RegisterScreen
 import com.example.mobile_computing_project.ui.TwoFactorAuthDialog
@@ -21,6 +23,7 @@ import kotlinx.coroutines.withContext
 class MainActivity : ComponentActivity() {
 
     private lateinit var db: Daf3aDatabase
+    private lateinit var authService: AuthService
     private lateinit var sessionManager: SessionManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -28,6 +31,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         db = Daf3aDatabase.getInstance(this)
+        authService = AuthService(db.userDao())
         sessionManager = SessionManager(this)
 
         // Skip login if user already has an active session (Lab 4 SharedPreferences)
@@ -59,32 +63,26 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    // Phone number structure: 11 digits starting with 010, 011, 012 or 015
-    private fun isValidPhone(phone: String): Boolean {
-        return Regex("^01[0125][0-9]{8}$").matches(phone)
-    }
-
     private fun handleLogin(username: String, password: String) {
-        if (username.isEmpty() || password.isEmpty()) {
-            Toast.makeText(this, "Please fill all fields", Toast.LENGTH_SHORT).show()
-            return
-        }
-
         lifecycleScope.launch(Dispatchers.IO) {
-            val user = db.userDao().getByUsername(username)
+            val result = authService.login(username, password)
             withContext(Dispatchers.Main) {
-                if (user != null && user.password == password) {
-                    TwoFactorAuthDialog(
-                        context = this@MainActivity,
-                        userPhone = user.phone,
-                        onVerified = {
-                            sessionManager.saveUserSession(user.userId, user.username)
-                            Toast.makeText(this@MainActivity, "Welcome ${user.username}!", Toast.LENGTH_SHORT).show()
-                            navigateToHome(user.userId, user.username)
-                        }
-                    ).show()
-                } else {
-                    Toast.makeText(this@MainActivity, "Invalid username or password", Toast.LENGTH_SHORT).show()
+                when (result) {
+                    is AuthResult.Success -> {
+                        val user = result.user
+                        TwoFactorAuthDialog(
+                            context = this@MainActivity,
+                            userPhone = user.phone,
+                            onVerified = {
+                                sessionManager.saveUserSession(user.userId, user.username)
+                                Toast.makeText(this@MainActivity, "Welcome ${user.username}!", Toast.LENGTH_SHORT).show()
+                                navigateToHome(user.userId, user.username)
+                            }
+                        ).show()
+                    }
+                    is AuthResult.Error -> {
+                        Toast.makeText(this@MainActivity, result.message, Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }
@@ -97,38 +95,23 @@ class MainActivity : ComponentActivity() {
         balance: Long,
         onSuccess: () -> Unit
     ) {
-        // Verify the phone number structure before touching the database
-        if (!isValidPhone(phone)) {
-            Toast.makeText(this, "Invalid phone number", Toast.LENGTH_SHORT).show()
-            return
-        }
-
         lifecycleScope.launch(Dispatchers.IO) {
-            val existingUser = db.userDao().getByUsername(username)
-            val existingPhone = db.userDao().getByPhone(phone)
-
-            if (existingUser != null) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(this@MainActivity, "Username already taken", Toast.LENGTH_SHORT).show()
-                }
-                return@launch
-            }
-
-            if (existingPhone != null) {
-                withContext(Dispatchers.Main) {
-                    Toast.makeText(this@MainActivity, "Phone number already registered", Toast.LENGTH_SHORT).show()
-                }
-                return@launch
-            }
-
+            val validation = authService.validateRegistration(username, phone, password)
             withContext(Dispatchers.Main) {
-                TwoFactorAuthDialog(
-                    context = this@MainActivity,
-                    userPhone = phone,
-                    onVerified = {
-                        completeRegistration(username, phone, password, balance, onSuccess)
+                when (validation) {
+                    is RegistrationValidationResult.Error -> {
+                        Toast.makeText(this@MainActivity, validation.message, Toast.LENGTH_SHORT).show()
                     }
-                ).show()
+                    is RegistrationValidationResult.Valid -> {
+                        TwoFactorAuthDialog(
+                            context = this@MainActivity,
+                            userPhone = phone,
+                            onVerified = {
+                                completeRegistration(username, phone, password, balance, onSuccess)
+                            }
+                        ).show()
+                    }
+                }
             }
         }
     }
@@ -141,13 +124,7 @@ class MainActivity : ComponentActivity() {
         onSuccess: () -> Unit
     ) {
         lifecycleScope.launch(Dispatchers.IO) {
-            val newUser = UserEntity(
-                username = username,
-                password = password,
-                phone = phone,
-                balance = balance
-            )
-            db.userDao().insert(newUser)
+            authService.registerUser(username, phone, password, balance)
 
             withContext(Dispatchers.Main) {
                 Toast.makeText(this@MainActivity, "Account created! Please login.", Toast.LENGTH_SHORT).show()
