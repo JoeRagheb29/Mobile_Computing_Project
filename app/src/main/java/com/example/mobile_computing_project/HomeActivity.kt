@@ -25,6 +25,8 @@ import androidx.compose.ui.unit.sp
 import androidx.lifecycle.lifecycleScope
 import com.example.mobile_computing_project.DataBase.Daf3aDatabase
 import com.example.mobile_computing_project.DataBase.SessionManager
+import com.example.mobile_computing_project.services.RechargeResult
+import com.example.mobile_computing_project.services.TransferService
 import com.example.mobile_computing_project.ui.Daf3aBackground
 import com.example.mobile_computing_project.ui.Daf3aPrimary
 import com.example.mobile_computing_project.utils.FlutterInsightsLauncher
@@ -39,6 +41,7 @@ import kotlinx.coroutines.withContext
 class HomeActivity : ComponentActivity() {
 
     private lateinit var db: Daf3aDatabase
+    private lateinit var transferService: TransferService
     private lateinit var sessionManager: SessionManager
     private var scannerJob: Job? = null
     private var balanceState = mutableLongStateOf(0L)
@@ -52,6 +55,7 @@ class HomeActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         db = Daf3aDatabase.getInstance(this)
+        transferService = TransferService(db.userDao(), db.transactionDao())
         sessionManager = SessionManager(this)
         val username = intent.getStringExtra("USERNAME") ?: sessionManager.getUsername()
         currentUserId = intent.getIntExtra("USER_ID", sessionManager.getUserId())
@@ -153,16 +157,26 @@ class HomeActivity : ComponentActivity() {
     // Adds the amount to the user's balance and refreshes the card
     private fun rechargeBalance(amount: Long) {
         lifecycleScope.launch(Dispatchers.IO) {
-            val user = db.userDao().getById(currentUserId) ?: return@launch
-            val newBalance = user.balance + amount
-            db.userDao().updateBalance(user.userId, newBalance)
-            withContext(Dispatchers.Main) {
-                balanceState.longValue = newBalance
-                Toast.makeText(
-                    this@HomeActivity,
-                    "Recharged $amount EGP",
-                    Toast.LENGTH_SHORT
-                ).show()
+            when (val result = transferService.recharge(currentUserId, amount)) {
+                is RechargeResult.Success -> {
+                    withContext(Dispatchers.Main) {
+                        balanceState.longValue = result.newBalance
+                        Toast.makeText(
+                            this@HomeActivity,
+                            "Recharged $amount EGP",
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
+                is RechargeResult.Error -> {
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(
+                            this@HomeActivity,
+                            result.message,
+                            Toast.LENGTH_SHORT
+                        ).show()
+                    }
+                }
             }
         }
     }

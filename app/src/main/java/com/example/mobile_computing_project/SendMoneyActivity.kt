@@ -19,8 +19,11 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.lifecycleScope
 import com.example.mobile_computing_project.DataBase.Daf3aDatabase
 import com.example.mobile_computing_project.DataBase.SessionManager
-import com.example.mobile_computing_project.DataBase.TransactionEntity
 import com.example.mobile_computing_project.DataBase.UserEntity
+import com.example.mobile_computing_project.services.Daf3aValidationResult
+import com.example.mobile_computing_project.services.InputValidationResult
+import com.example.mobile_computing_project.services.TransferService
+import com.example.mobile_computing_project.services.WalletValidationResult
 import com.example.mobile_computing_project.ui.TwoFactorAuthDialog
 import com.example.mobile_computing_project.ui.theme.Mobile_Computing_ProjectTheme
 import kotlinx.coroutines.Dispatchers
@@ -33,6 +36,7 @@ import java.util.Locale
 class SendMoneyActivity : ComponentActivity() {
 
     private lateinit var db: Daf3aDatabase
+    private lateinit var transferService: TransferService
     private var userId = -1
     private var balance by mutableStateOf(0L)
     private var pickedPhone by mutableStateOf("")
@@ -62,6 +66,7 @@ class SendMoneyActivity : ComponentActivity() {
         val sessionManager = SessionManager(this)
         userId = intent.getIntExtra(EXTRA_USER_ID, sessionManager.getUserId())
         db = Daf3aDatabase.getInstance(this)
+        transferService = TransferService(db.userDao(), db.transactionDao())
 
         val rawRecipient = (intent.getStringExtra(EXTRA_PREFILL_PHONE)
             ?: intent.getStringExtra(EXTRA_PREFILL_RECIPIENT)).orEmpty().trim()
@@ -137,38 +142,19 @@ class SendMoneyActivity : ComponentActivity() {
         }
     }
 
-    // Turns +20 100 123 4567 or 0020... into 0100... so it passes the validation
     private fun normalizePhone(raw: String): String {
-        var number = raw.filter { it.isDigit() || it == '+' }
-        if (number.startsWith("+20")) number = "0" + number.removePrefix("+20")
-        else if (number.startsWith("0020")) number = "0" + number.removePrefix("0020")
-        return number
-    }
-
-    // Wallet number structure: 11 digits starting with 010, 011, 012 or 015
-    private fun isValidPhone(phone: String): Boolean {
-        return Regex("^01[0125][0-9]{8}$").matches(phone)
+        return transferService.normalizePhone(raw)
     }
 
     // Returns the amount as a number, or null if the input is not valid
     private fun validateInput(phone: String, amountText: String): Long? {
-        if (phone.isEmpty() || amountText.isEmpty()) {
-            showMessage("Please fill all fields")
-            return null
+        return when (val result = transferService.validateTransferInput(phone, amountText)) {
+            is InputValidationResult.Valid -> result.amount
+            is InputValidationResult.Error -> {
+                showMessage(result.message)
+                null
+            }
         }
-
-        val amount = amountText.toLongOrNull()
-        if (amount == null || amount <= 0) {
-            showMessage("Enter a valid amount")
-            return null
-        }
-
-        if (!isValidPhone(phone)) {
-            showMessage("Invalid phone number")
-            return null
-        }
-
-        return amount
     }
 
     private fun onSendClicked(phone: String, amountText: String, method: String) {
@@ -183,51 +169,27 @@ class SendMoneyActivity : ComponentActivity() {
 
     private fun sendByDaf3a(phone: String, amount: Long) {
         lifecycleScope.launch(Dispatchers.IO) {
-            val userDao = db.userDao()
-            val sender = userDao.getById(userId)
-            val receiver = userDao.getByPhone(phone)
-
-            if (sender == null) {
-                withContext(Dispatchers.Main) { showMessage("Sender not found") }
-                return@launch
-            }
-            if (receiver == null) {
-                withContext(Dispatchers.Main) { showMessage("Receiver is not registered in Daf3a") }
-                return@launch
-            }
-            if (receiver.userId == sender.userId) {
-                withContext(Dispatchers.Main) { showMessage("You cannot send money to yourself") }
-                return@launch
-            }
-            if (sender.balance < amount) {
-                withContext(Dispatchers.Main) { showMessage("Insufficient balance") }
-                return@launch
-            }
-
-            withContext(Dispatchers.Main) {
-                TwoFactorAuthDialog(this@SendMoneyActivity, sender.phone) {
-                    performDaf3aTransfer(sender, receiver, amount)
-                }.show()
+            when (val validation = transferService.validateDaf3aTransfer(userId, phone, amount)) {
+                is Daf3aValidationResult.Error -> {
+                    withContext(Dispatchers.Main) { showMessage(validation.message) }
+                }
+                is Daf3aValidationResult.Valid -> {
+                    withContext(Dispatchers.Main) {
+                        TwoFactorAuthDialog(this@SendMoneyActivity, validation.sender.phone) {
+                            performDaf3aTransfer(validation.sender, validation.receiver, amount)
+                        }.show()
+                    }
+                }
             }
         }
     }
 
     private fun performDaf3aTransfer(sender: UserEntity, receiver: UserEntity, amount: Long) {
         lifecycleScope.launch(Dispatchers.IO) {
-            val userDao = db.userDao()
-            userDao.updateBalance(sender.userId, sender.balance - amount)
-            userDao.updateBalance(receiver.userId, receiver.balance + amount)
-            val txnId = db.transactionDao().insert(
-                TransactionEntity(
-                    senderId = sender.userId,
-                    receiverId = receiver.userId,
-                    amount = amount
-                )
-            )
-            val newBalance = sender.balance - amount
+            val result = transferService.executeDaf3aTransfer(sender, receiver, amount)
             val formattedDate = getCurrentFormattedDate()
             withContext(Dispatchers.Main) {
-                balance = newBalance
+                balance = result.newSenderBalance
                 pickedPhone = ""
                 clearTrigger++
                 TransactionReceiptActivity.start(
@@ -244,46 +206,27 @@ class SendMoneyActivity : ComponentActivity() {
 
     private fun sendByWallet(phone: String, amount: Long) {
         lifecycleScope.launch(Dispatchers.IO) {
-            val userDao = db.userDao()
-            val sender = userDao.getById(userId)
-
-            if (sender == null) {
-                withContext(Dispatchers.Main) { showMessage("Sender not found") }
-                return@launch
-            }
-            if (phone == sender.phone) {
-                withContext(Dispatchers.Main) { showMessage("You cannot send money to yourself") }
-                return@launch
-            }
-            if (sender.balance < amount) {
-                withContext(Dispatchers.Main) { showMessage("Insufficient balance") }
-                return@launch
-            }
-
-            withContext(Dispatchers.Main) {
-                TwoFactorAuthDialog(this@SendMoneyActivity, sender.phone) {
-                    performWalletTransfer(sender, phone, amount)
-                }.show()
+            when (val validation = transferService.validateWalletTransfer(userId, phone, amount)) {
+                is WalletValidationResult.Error -> {
+                    withContext(Dispatchers.Main) { showMessage(validation.message) }
+                }
+                is WalletValidationResult.Valid -> {
+                    withContext(Dispatchers.Main) {
+                        TwoFactorAuthDialog(this@SendMoneyActivity, validation.sender.phone) {
+                            performWalletTransfer(validation.sender, phone, amount)
+                        }.show()
+                    }
+                }
             }
         }
     }
 
     private fun performWalletTransfer(sender: UserEntity, phone: String, amount: Long) {
         lifecycleScope.launch(Dispatchers.IO) {
-            val userDao = db.userDao()
-            userDao.updateBalance(sender.userId, sender.balance - amount)
-            db.transactionDao().insert(
-                TransactionEntity(
-                    senderId = sender.userId,
-                    receiverId = null,
-                    receiverPhone = phone,
-                    amount = amount
-                )
-            )
-            val newBalance = sender.balance - amount
+            val result = transferService.executeWalletTransfer(sender, phone, amount)
             val formattedDate = getCurrentFormattedDate()
             withContext(Dispatchers.Main) {
-                balance = newBalance
+                balance = result.newSenderBalance
                 pickedPhone = ""
                 clearTrigger++
                 TransactionReceiptActivity.start(
