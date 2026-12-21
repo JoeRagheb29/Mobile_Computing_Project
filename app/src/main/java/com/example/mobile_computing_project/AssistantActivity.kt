@@ -70,12 +70,12 @@ class AssistantActivity : ComponentActivity() {
         val trimmed = prompt.trim()
         if (trimmed.isEmpty() || isLoading.value) return
 
+        val persistedBeforeSend = chatHistoryStore.load(currentUserId)
         val userMessage = AssistantMessage(text = trimmed, isUser = true)
         messages.add(userMessage)
-        chatHistoryStore.save(currentUserId, messages.toList())
         isLoading.value = true
 
-        val historySnapshot = messages.toList()
+        val historySnapshot = persistedBeforeSend + userMessage
         lifecycleScope.launch {
             try {
                 val rawReply = withContext(Dispatchers.IO) {
@@ -91,8 +91,12 @@ class AssistantActivity : ComponentActivity() {
                 // ||ACTION=... tags) is shown and saved before launching any target screen.
                 val parsed = AgentActionParser.parse(rawReply)
                 val cleanReply = parsed.displayText.ifBlank { "Done!" }
-                messages.add(AssistantMessage(text = cleanReply, isUser = false))
-                chatHistoryStore.save(currentUserId, messages.toList())
+                val assistantMessage = AssistantMessage(text = cleanReply, isUser = false)
+                messages.add(assistantMessage)
+                chatHistoryStore.save(
+                    currentUserId,
+                    persistedBeforeSend + userMessage + assistantMessage
+                )
 
                 parsed.primaryAction?.let { action ->
                     AgentActionExecutor.execute(
@@ -102,12 +106,13 @@ class AssistantActivity : ComponentActivity() {
                     )
                 }
             } catch (e: Exception) {
-                val fallbackError = "Sorry, something went wrong. Please try again."
-                messages.add(AssistantMessage(text = fallbackError, isUser = false))
-                chatHistoryStore.save(currentUserId, messages.toList())
+                val errorText = e.message?.takeIf { it.isNotBlank() }
+                    ?: "Sorry, something went wrong. Please try again."
+                // Show error in UI without persisting failed turns into Gemini chat history
+                messages.add(AssistantMessage(text = errorText, isUser = false))
                 Toast.makeText(
                     this@AssistantActivity,
-                    e.message ?: fallbackError,
+                    errorText,
                     Toast.LENGTH_SHORT
                 ).show()
             } finally {

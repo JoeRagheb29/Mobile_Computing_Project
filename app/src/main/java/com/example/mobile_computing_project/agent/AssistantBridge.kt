@@ -7,10 +7,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 /**
- * Contract for the AI chat backend.
- *
- * TODO(Member 1): Replace [LocalFallbackAgentClient] in AssistantActivity with
- * an adapter wrapping Member 1's `GeminiAgentClient` once merged into master.
+ * Contract for the AI chat backend used by [AssistantActivity].
  */
 interface AgentClient {
     suspend fun sendMessage(
@@ -23,9 +20,6 @@ interface AgentClient {
 
 /**
  * Contract for persisting conversation history per user.
- *
- * TODO(Member 1): Replace [LocalChatHistoryStore] in AssistantActivity with
- * an adapter wrapping Member 1's `ChatHistoryStorage` once merged into master.
  */
 interface AgentChatHistoryStore {
     fun load(userId: Int): List<AssistantMessage>
@@ -113,8 +107,7 @@ class ChatHistoryStorageAdapter(
 }
 
 /**
- * Temporary SharedPreferences-backed history store used until Member 1's
- * `ChatHistoryStorage` lands.
+ * Lightweight SharedPreferences-backed history store retained as an offline fallback helper.
  */
 class LocalChatHistoryStore(context: Context) : AgentChatHistoryStore {
 
@@ -171,7 +164,7 @@ class LocalChatHistoryStore(context: Context) : AgentChatHistoryStore {
 }
 
 /**
- * Temporary local fallback client used until Member 1's `GeminiAgentClient` lands.
+ * Offline fallback client for local testing without a Gemini API key.
  * Reads live wallet data from Room and emits standard `||ACTION=...||` tags so the
  * full UI -> AgentActionParser -> AgentActionExecutor pipeline works end-to-end.
  */

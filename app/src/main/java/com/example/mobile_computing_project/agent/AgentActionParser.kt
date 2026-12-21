@@ -68,6 +68,7 @@ object AgentActionParser {
         if (cleaned.isEmpty()) return null
 
         val delimiter = when {
+            ';' in cleaned -> ';'
             ':' in cleaned -> ':'
             '|' in cleaned -> '|'
             ',' in cleaned -> ','

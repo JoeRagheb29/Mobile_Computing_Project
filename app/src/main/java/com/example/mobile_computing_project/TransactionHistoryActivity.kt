@@ -17,7 +17,7 @@ class TransactionHistoryActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
 
         val sessionManager = SessionManager(this)
-        val userId = sessionManager.getUserId()
+        val userId = intent.getIntExtra("EXTRA_USER_ID", sessionManager.getUserId())
         val db = Daf3aDatabase.getInstance(this)
 
         setContent {

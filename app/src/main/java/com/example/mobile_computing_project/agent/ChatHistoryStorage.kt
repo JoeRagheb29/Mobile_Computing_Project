@@ -73,8 +73,9 @@ class ChatHistoryStorage(
     }
 
     fun saveHistory(chatHistory: JSONArray) {
+        val trimmed = trimToLimit(chatHistory)
         storage.edit()
-            .putString(historyKey, chatHistory.toString())
+            .putString(historyKey, trimmed.toString())
             .apply()
     }
 

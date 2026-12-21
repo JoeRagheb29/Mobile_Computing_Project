@@ -193,6 +193,33 @@ class AgentActionParserTest {
         assertNull(missingTarget.primaryAction)
     }
 
+    // --- Semicolon Delimiter & Key=Value Formats (Lab 07 Slide 36) ---
+
+    @Test
+    fun `test parse supports semicolon delimited KEY=VAL action syntax`() {
+        val navResult = AgentActionParser.parse("Opening history.||ACTION=NAVIGATE;TARGET=HISTORY||")
+        val sendResult = AgentActionParser.parse(
+            "Preparing transfer.||ACTION=SEND;TO=01012345678;AMOUNT=350;METHOD=Wallet||"
+        )
+        val rechargeResult = AgentActionParser.parse("Opening recharge.||ACTION=RECHARGE;AMOUNT=250||")
+
+        assertEquals("Opening history.", navResult.displayText)
+        assertEquals(AgentAction.Navigate(NavigationTarget.HISTORY), navResult.primaryAction)
+
+        assertEquals("Preparing transfer.", sendResult.displayText)
+        assertEquals(
+            AgentAction.Send(
+                recipient = "01012345678",
+                amount = 350L,
+                method = TransferMethod.WALLET
+            ),
+            sendResult.primaryAction
+        )
+
+        assertEquals("Opening recharge.", rechargeResult.displayText)
+        assertEquals(AgentAction.Recharge(250L), rechargeResult.primaryAction)
+    }
+
     // --- Multiple Actions ---
 
     @Test
