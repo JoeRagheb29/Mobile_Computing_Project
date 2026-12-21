@@ -14,8 +14,8 @@ import com.example.mobile_computing_project.agent.AgentActionExecutor
 import com.example.mobile_computing_project.agent.AgentActionParser
 import com.example.mobile_computing_project.agent.AgentChatHistoryStore
 import com.example.mobile_computing_project.agent.AgentClient
-import com.example.mobile_computing_project.agent.LocalChatHistoryStore
-import com.example.mobile_computing_project.agent.LocalFallbackAgentClient
+import com.example.mobile_computing_project.agent.ChatHistoryStorageAdapter
+import com.example.mobile_computing_project.agent.GeminiAgentClientAdapter
 import com.example.mobile_computing_project.ui.AssistantMessage
 import com.example.mobile_computing_project.ui.AssistantScreen
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +29,6 @@ class AssistantActivity : ComponentActivity() {
     private val messages = mutableStateListOf<AssistantMessage>()
     private val isLoading = mutableStateOf(false)
 
-    // TODO(Member 1): Swap with GeminiAgentClient and ChatHistoryStorage once merged.
     private lateinit var agentClient: AgentClient
     private lateinit var chatHistoryStore: AgentChatHistoryStore
 
@@ -49,8 +48,8 @@ class AssistantActivity : ComponentActivity() {
             ?: sessionManager.getUsername()
 
         val db = Daf3aDatabase.getInstance(this)
-        agentClient = LocalFallbackAgentClient(db)
-        chatHistoryStore = LocalChatHistoryStore(this)
+        agentClient = GeminiAgentClientAdapter(db)
+        chatHistoryStore = ChatHistoryStorageAdapter(this)
 
         messages.clear()
         messages.addAll(chatHistoryStore.load(currentUserId))

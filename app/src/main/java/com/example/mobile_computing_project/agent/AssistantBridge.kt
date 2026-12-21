@@ -34,6 +34,85 @@ interface AgentChatHistoryStore {
 }
 
 /**
+ * Adapter connecting Member 1's [AgentPromptBuilder] + [GeminiAgentClient]
+ * to [AssistantActivity]'s [AgentClient] contract.
+ */
+class GeminiAgentClientAdapter(
+    private val db: Daf3aDatabase,
+    private val geminiClient: GeminiAgentClient = GeminiAgentClient()
+) : AgentClient {
+
+    override suspend fun sendMessage(
+        userId: Int,
+        username: String,
+        prompt: String,
+        history: List<AssistantMessage>
+    ): String {
+        val systemPrompt = AgentPromptBuilder.buildForUser(db, userId)
+
+        // AssistantActivity appends the current user prompt to history before calling sendMessage,
+        // so exclude that trailing entry to avoid duplicating the current message in the request.
+        val previousMessages = if (history.lastOrNull()?.isUser == true &&
+            history.lastOrNull()?.text == prompt
+        ) {
+            history.dropLast(1)
+        } else {
+            history
+        }
+
+        val chatHistory = JSONArray()
+        for (msg in previousMessages) {
+            chatHistory.put(
+                JSONObject()
+                    .put("role", if (msg.isUser) "user" else "assistant")
+                    .put("content", msg.text)
+            )
+        }
+
+        return when (val result = geminiClient.sendMessage(prompt, systemPrompt, chatHistory)) {
+            is GeminiResult.Success -> result.reply
+            is GeminiResult.Error -> throw IllegalStateException(result.message)
+        }
+    }
+}
+
+/**
+ * Adapter connecting Member 1's [ChatHistoryStorage] to [AgentChatHistoryStore].
+ */
+class ChatHistoryStorageAdapter(
+    private val context: Context
+) : AgentChatHistoryStore {
+
+    override fun load(userId: Int): List<AssistantMessage> {
+        return ChatHistoryStorage(context, userId)
+            .loadMessages()
+            .mapIndexed { index, msg ->
+                AssistantMessage(
+                    id = "$userId-$index-${msg.role}",
+                    text = msg.content,
+                    isUser = msg.role == "user"
+                )
+            }
+    }
+
+    override fun save(userId: Int, messages: List<AssistantMessage>) {
+        val array = JSONArray()
+        for (msg in messages) {
+            array.put(
+                JSONObject()
+                    .put("role", if (msg.isUser) "user" else "assistant")
+                    .put("content", msg.text)
+            )
+        }
+        ChatHistoryStorage(context, userId).saveHistory(array)
+    }
+
+    override fun clear(userId: Int) {
+        ChatHistoryStorage(context, userId).clearHistory()
+    }
+}
+
+/**
  * Temporary SharedPreferences-backed history store used until Member 1's
  * `ChatHistoryStorage` lands.
  */
