@@ -1,5 +1,12 @@
 package com.example.mobile_computing_project.ui
 
+import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -49,6 +56,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
@@ -90,6 +98,43 @@ fun AssistantScreen(
 ) {
     var inputText by remember { mutableStateOf("") }
     val listState = rememberLazyListState()
+    val context = LocalContext.current
+
+    // Lab 07 Slide 43 voice stretch: launch Android speech recognizer via ActivityResult API
+    val voiceLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+                ?.firstOrNull()
+                ?.trim()
+                .orEmpty()
+            if (spoken.isNotEmpty()) {
+                inputText = spoken
+            }
+        }
+    }
+
+    val startVoiceInput = {
+        val voiceIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(
+                RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
+            )
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Speak to Daf3a AI Assistant")
+        }
+        try {
+            voiceLauncher.launch(voiceIntent)
+        } catch (e: ActivityNotFoundException) {
+            Toast.makeText(
+                context,
+                "Voice input is not supported on this device",
+                Toast.LENGTH_SHORT
+            ).show()
+        }
+    }
 
     val submitCurrentInput = {
         val trimmed = inputText.trim()
@@ -276,6 +321,29 @@ fun AssistantScreen(
                 )
 
                 Spacer(modifier = Modifier.width(8.dp))
+
+                IconButton(
+                    onClick = startVoiceInput,
+                    enabled = !isLoading,
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(CircleShape)
+                        .background(if (!isLoading) Daf3aBackground else Color(0xFFECEFED))
+                        .border(
+                            width = 1.dp,
+                            color = if (!isLoading) Daf3aPrimary.copy(alpha = 0.35f) else Color.Transparent,
+                            shape = CircleShape
+                        )
+                ) {
+                    Icon(
+                        painter = painterResource(id = R.drawable.ic_mic),
+                        contentDescription = "Voice input",
+                        tint = if (!isLoading) Daf3aPrimary else Color.Gray,
+                        modifier = Modifier.size(22.dp)
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(6.dp))
 
                 val canSend = inputText.isNotBlank() && !isLoading
                 IconButton(
